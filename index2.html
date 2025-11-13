@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <title>Galería de Modelos 3D - Jaime Zambrano</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #000;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+        }
+        canvas {
+            display: block;
+        }
+        #backBtn {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: #c0c0c0;
+            border: 2px outset #c0c0c0;
+            padding: 10px 20px;
+            font-family: 'Tahoma', sans-serif;
+            font-size: 11px;
+            cursor: pointer;
+            color: black;
+            z-index: 100;
+        }
+        #backBtn:hover {
+            background: #d4d4d4;
+        }
+        #backBtn:active {
+            border: 2px inset #c0c0c0;
+        }
+        #info {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            color: white;
+            background: rgba(0,0,0,0.7);
+            padding: 10px;
+            border-radius: 5px;
+            z-index: 100;
+        }
+        #hud {
+            position: fixed;
+            top: 60px;
+            right: 20px;
+            color: white;
+            background: rgba(0,0,0,0.7);
+            padding: 10px;
+            border-radius: 5px;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <button id="backBtn" onclick="goBack()">← Volver al Portafolio</button>
+    <div id="info">Galería de Modelos 3D</div>
+    <div id="hud">POV: INACTIVO - Haz clic</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.136.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.136.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.136.0/examples/js/controls/PointerLockControls.js"></script>
+    
+    <script>
+        let scene, camera, renderer, controls;
+        let models = [];
+        
+        // Variables de Movimiento
+        let moveForward = false,
+            moveBackward = false,
+            moveLeft = false,
+            moveRight = false,
+            canJump = false;
+
+        let velocity = new THREE.Vector3();
+        let prevTime = performance.now();
+
+        // Constantes de Movimiento
+        const JUMP_VELOCITY = 5;
+        const GRAVITY = 9.8 * 5.0;
+        const DAMPING = 10.0;
+        const BASE_SPEED = 7;
+
+        function init() {
+            // Escena
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a1a2e);
+            
+            // Cámara
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 5, 10);
+            
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+            
+            // Controles PointerLock
+            controls = new THREE.PointerLockControls(camera, document.body);
+            scene.add(controls.getObject());
+
+            // Eventos de PointerLock
+            controls.addEventListener('lock', function() {
+                document.getElementById('hud').textContent = "POV: ACTIVO - WASD para mover";
+            });
+
+            controls.addEventListener('unlock', function() {
+                document.getElementById('hud').textContent = "POV: INACTIVO - Haz clic";
+            });
+
+            // Activar controls al hacer clic en el canvas
+            renderer.domElement.addEventListener('click', function() {
+                if (!controls.isLocked) {
+                    controls.lock();
+                }
+            });
+
+            // Listeners de teclado
+            document.addEventListener("keydown", onKeyDown, false);
+            document.addEventListener("keyup", onKeyUp, false);
+            
+            // Luces
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 20, 15);
+            scene.add(directionalLight);
+            
+            // Piso
+            const floorGeometry = new THREE.PlaneGeometry(50, 50);
+            const floorMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x333333,
+                roughness: 0.8,
+                metalness: 0.2
+            });
+            const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+            floor.rotation.x = -Math.PI / 2;
+            scene.add(floor);
+            
+            // Cargar modelos
+            loadModels();
+            
+            // Animación
+            animate();
+        }
+        
+        function loadModels() {
+            const loader = new THREE.GLTFLoader();
+            
+            console.log("🔄 Cargando escenario de modelos 3D...");
+            
+            // SOLO CARGA TU ESCENARIO REAL - SIN CUBOS DE EJEMPLO
+            loader.load(
+                './assets/modelos3d.glb',
+                function(gltf) {
+                    console.log("✅ Escenario cargado exitosamente");
+                    const escenario = gltf.scene;
+                    
+                    // Ajusta la posición y escala si es necesario
+                    escenario.position.set(0, 0, 0);
+                    escenario.scale.set(1, 1, 1);
+                    
+                    scene.add(escenario);
+                    models.push(escenario);
+                    
+                    console.log("🎯 Escenario añadido a la escena");
+                },
+                function(progress) {
+                    if (progress.lengthComputable) {
+                        const percentComplete = (progress.loaded / progress.total) * 100;
+                        console.log(`📥 Cargando: ${percentComplete.toFixed(2)}%`);
+                    }
+                },
+                function(error) {
+                    console.error("❌ ERROR cargando el escenario:", error);
+                    // NO creamos cubos de emergencia, solo mostramos error
+                }
+            );
+        }
+
+        // Listeners de teclado
+        function onKeyDown(event) {
+            if (!controls.isLocked) return;
+            
+            switch (event.code) {
+                case "KeyW": case "ArrowUp": moveForward = true; break;
+                case "KeyA": case "ArrowLeft": moveLeft = true; break;
+                case "KeyS": case "ArrowDown": moveBackward = true; break;
+                case "KeyD": case "ArrowRight": moveRight = true; break;
+                case "Space":
+                    if (canJump) velocity.y += JUMP_VELOCITY;
+                    canJump = false;
+                    break;
+                case "Escape":
+                    if (controls.isLocked) {
+                        controls.unlock();
+                    }
+                    break;
+            }
+        }
+
+        function onKeyUp(event) {
+            if (!controls.isLocked) return;
+            
+            switch (event.code) {
+                case "KeyW": case "ArrowUp": moveForward = false; break;
+                case "KeyA": case "ArrowLeft": moveLeft = false; break;
+                case "KeyS": case "ArrowDown": moveBackward = false; break;
+                case "KeyD": case "ArrowRight": moveRight = false; break;
+            }
+        }
+
+        // Animación con movimiento WASD
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (!controls.isLocked) {
+                renderer.render(scene, camera);
+                return;
+            }
+
+            const time = performance.now();
+            const delta = (time - prevTime) / 1000;
+            prevTime = time;
+
+            // Aplicar Deceleración y Gravedad
+            velocity.x -= velocity.x * DAMPING * delta;
+            velocity.z -= velocity.z * DAMPING * delta;
+            velocity.y -= GRAVITY * delta;
+
+            // Movimiento WASD
+            if (moveForward) {
+                controls.moveForward(BASE_SPEED * delta);
+            }
+            if (moveBackward) {
+                controls.moveForward(-BASE_SPEED * delta);
+            }
+            if (moveLeft) {
+                controls.moveRight(-BASE_SPEED * delta);
+            }
+            if (moveRight) {
+                controls.moveRight(BASE_SPEED * delta);
+            }
+
+            // Movimiento Vertical (Y)
+            controls.getObject().position.y += velocity.y * delta;
+
+            // Control de Piso
+            const floorY = 1.6;
+            if (controls.getObject().position.y < floorY) {
+                velocity.y = 0;
+                controls.getObject().position.y = floorY;
+                canJump = true;
+            }
+
+            renderer.render(scene, camera);
+        }
+        
+        function goBack() {
+            // Guardar flag para abrir Projects al volver
+            localStorage.setItem('openProjects', 'true');
+            window.location.href = "index.html";
+        }
+        
+        // Resize
+        window.addEventListener('resize', function() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        // Inicializar
+        init();
+    </script>
+</body>
+</html>
